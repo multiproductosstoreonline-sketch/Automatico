@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DenIA - Asistente de IA Profesional</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#1a1a2e;color:#e0e0e0;height:100vh;display:flex;flex-direction:column}
+.header{background:linear-gradient(135deg,#16213e,#0f3460);padding:16px 24px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #1a3a5c}
+.header h1{font-size:20px;font-weight:700;background:linear-gradient(90deg,#00d4ff,#7b2ff7);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.header .stats{font-size:12px;color:#8899aa;display:flex;gap:16px;align-items:center}
+.header .stats span{cursor:pointer;padding:4px 10px;border-radius:4px;background:#1a3a5c;transition:.2s}
+.header .stats span:hover{background:#2a4a6c}
+.chat-container{flex:1;overflow-y:auto;padding:20px 0;scroll-behavior:smooth}
+.chat-container::-webkit-scrollbar{width:6px}
+.chat-container::-webkit-scrollbar-thumb{background:#333;border-radius:3px}
+.messages{max-width:800px;margin:0 auto;padding:0 20px}
+.message{display:flex;margin-bottom:20px;animation:fadeIn .3s}
+@keyframes fadeIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+.message.user{justify-content:flex-end}
+.message.bot{justify-content:flex-start}
+.avatar{width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0}
+.message.user .avatar{background:linear-gradient(135deg,#667eea,#764ba2);order:1;margin-left:12px}
+.message.bot .avatar{background:linear-gradient(135deg,#00d4ff,#7b2ff7);margin-right:12px}
+.bubble{padding:12px 18px;border-radius:16px;max-width:80%;line-height:1.6;font-size:14px}
+.message.user .bubble{background:#2d2d5e;border-bottom-right-radius:4px;word-wrap:break-word}
+.message.bot .bubble{background:#1e2a4a;border-bottom-left-radius:4px;white-space:pre-wrap;word-wrap:break-word}
+.message.bot .bubble .source{font-size:11px;color:#667;margin-top:8px;padding-top:6px;border-top:1px solid #2a3a5a}
+.typing .bubble::after{content:'...';animation:dots 1.5s infinite}
+@keyframes dots{0%,20%{content:'.'}40%{content:'..'}60%{content:'...'}80%,100%{content:''}}
+.input-area{background:#16213e;border-top:1px solid #1a3a5c;padding:16px 24px}
+.input-container{max-width:800px;margin:0 auto;display:flex;gap:10px}
+.input-container input{flex:1;padding:14px 18px;border-radius:12px;border:1px solid #2a4a6c;background:#0d1b2a;color:#e0e0e0;font-size:14px;outline:none;transition:.2s}
+.input-container input:focus{border-color:#00d4ff}
+.input-container button{padding:14px 24px;border-radius:12px;border:none;background:linear-gradient(135deg,#00d4ff,#7b2ff7);color:#fff;font-weight:600;cursor:pointer;transition:.2s;font-size:14px}
+.input-container button:hover{transform:scale(1.02);opacity:.9}
+.input-container button:disabled{opacity:.5;cursor:not-allow}
+.sidebar{display:none;position:fixed;right:0;top:60px;bottom:0;width:320px;background#12122a;border-left:1px solid #1a3a5c;padding:20px;overflow-y:auto}
+.sidebar.open{display:block}
+.sidebar h3{color#00d4ff;margin-bottom:12px;font-size14px}
+.sidebar .stat-box{background#0d1b2a;padding:12px;border-radius:8px;margin-bottom:8px}
+.sidebar .stat-box .label{color:#8899aa;font-size:12px}
+.sidebar .stat-box .value{color:#e0e0e0;font-size:18px;font-weight:700}
+.sidebar input{width:100%;padding:10px;border-radius:8px;border:1px solid #2a4a6c;background:#0d1b2a;color:#e0e0e0;margin-bottom:8px;font-size:12px}
+.sidebar button{width:100%;padding:8px;border-radius:8px;border:none;background:#1a3a5c;color:#e0e0e0;cursor:pointer;margin-bottom:4px;font-size:12px;transition:.2s}
+.sidebar button:hover{background:#2a4a6c}
+.loading{text-align:center;padding:20px;color:#667}
+.error-msg{color:#ff6b6b;text-align:center;padding:10px}
+.empty-state{text-align:center;padding:60px 20px;color:#667}
+.empty-state h2{font-size:24px;margin-bottom:8px;color:#8899aa}
+.empty-state p{font-size:14px}
+.suggestions{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:20px}
+.suggestions button{padding:8px 16px;border-radius:20px;border:1px solid #2a4a6c;background:transparent;color:#8899aa;cursor:pointer;font-size:13px;transition:.2s}
+.suggestions button:hover{border-color:#00d4ff;color:#00d4ff}
+@media(max-width:600px){.bubble{max-width:90%}.header h1{font-size:16px}.header .stats span{font-size:10px;padding:2px 6px}}
+</style>
+</head>
+<body>
+<div class="header">
+  <h1>✦ DenIA</h1>
+  <div class="stats">
+    <span onclick="showStats()" title="Estadísticas">📊</span>
+    <span onclick="toggleSidebar('learn')" title="Aprender">📚</span>
+    <span onclick="toggleSidebar('tools')" title="Herramientas">🔧</span>
+    <span onclick="clearChat()" title="Nuevo chat">✕</span>
+  </div>
+</div>
+
+<div class="chat-container" id="chatContainer">
+  <div class="messages" id="messages">
+    <div class="empty-state" id="emptyState">
+      <h2>✦ DenIA</h2>
+      <p>Asistente de IA Profesional con aprendizaje continuo</p>
+      <div class="suggestions">
+        <button onclick="sendSuggestion('¿Qué es la inteligencia artificial?')">¿Qué es la IA?</button>
+        <button onclick="sendSuggestion('Aprende sobre Python')">Aprende Python</button>
+        <button onclick="sendSuggestion('¿Qué sabes hacer?')">¿Qué sabes hacer?</button>
+        <button onclick="sendSuggestion('Dame estadísticas')">Estadísticas</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="input-area">
+  <div class="input-container">
+    <input id="chatInput" placeholder="Escribe un mensaje..." onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendMessage()}" autofocus>
+    <button id="sendBtn" onclick="sendMessage()">Enviar</button>
+  </div>
+</div>
+
+<div class="sidebar" id="sidebar">
+  <div id="sidebarContent"></div>
+</div>
+
+<script>
+let ws = null;
+let sessionId = 'sess_' + Math.random().toString(36).slice(2, 8);
+let isProcessing = false;
+let sidebarOpen = false;
+
+function connectWS() {
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  ws = new WebSocket(`${proto}//${location.host}/ws/chat`);
+  ws.onmessage = handleWSMessage;
+  ws.onclose = () => setTimeout(connectWS, 2000);
+}
+connectWS();
+
+function handleWSMessage(event) {
+  const data = JSON.parse(event.data);
+  if (data.type === 'chunk') {
+    const lastMsg = document.querySelector('.message.bot:last-child .bubble');
+    if (lastMsg && lastMsg.dataset.streaming === 'true') {
+      lastMsg.innerHTML += data.content;
+    }
+  } else if (data.type === 'done') {
+    const lastMsg = document.querySelector('.message.bot:last-child .bubble');
+    if (lastMsg) lastMsg.dataset.streaming = 'false';
+    isProcessing = false;
+    updateSendBtn();
+    scrollToBottom();
+  } else if (data.type === 'error') {
+    addBotMessage('Error: ' + data.content);
+    isProcessing = false;
+    updateSendBtn();
+  }
+}
+
+function scrollToBottom() {
+  const container = document.getElementById('chatContainer');
+  container.scrollTop = container.scrollHeight;
+}
+
+function addUserMessage(text) {
+  document.getElementById('emptyState')?.remove();
+  const div = document.createElement('div');
+  div.className = 'message user';
+  div.innerHTML = `<div class="bubble">${escapeHtml(text)}</div><div class="avatar">👤</div>`;
+  document.getElementById('messages').appendChild(div);
+  scrollToBottom();
+}
+
+function addBotMessage(text) {
+  document.getElementById('emptyState')?.remove();
+  const div = document.createElement('div');
+  div.className = 'message bot';
+  div.innerHTML = `<div class="avatar">✦</div><div class="bubble" data-streaming="false">${escapeHtml(text)}</div>`;
+  document.getElementById('messages').appendChild(div);
+  scrollToBottom();
+}
+
+function addBotStreaming() {
+  document.getElementById('emptyState')?.remove();
+  const div = document.createElement('div');
+  div.className = 'message bot';
+  div.innerHTML = `<div class="avatar">✦</div><div class="bubble" data-streaming="true"></div>`;
+  document.getElementById('messages').appendChild(div);
+  scrollToBottom();
+  return div.querySelector('.bubble');
+}
+
+function sendMessage() {
+  if (isProcessing) return;
+  const input = document.getElementById('chatInput');
+  const text = input.value.trim();
+  if (!text) return;
+
+  input.value = '';
+  addUserMessage(text);
+  isProcessing = true;
+  updateSendBtn();
+  addBotStreaming();
+
+  if (text.startsWith('!')) {
+    handleCommand(text);
+  } else if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ message: text, session_id: sessionId }));
+  } else {
+    fetchChatAPI(text);
+  }
+}
+
+async function fetchChatAPI(text) {
+  const form = new FormData();
+  form.append('message', text);
+  form.append('session_id', sessionId);
+
+  try {
+    const res = await fetch('/api/chat', { method: 'POST', body: form });
+    const data = await res.json();
+    const bubble = document.querySelector('.message.bot:last-child .bubble');
+    if (bubble) {
+      bubble.innerHTML = escapeHtml(data.response);
+      bubble.dataset.streaming = 'false';
+    }
+  } catch (e) {
+    addBotMessage('Error de conexión');
+  }
+  isProcessing = false;
+  updateSendBtn();
+  scrollToBottom();
+}
+
+function handleCommand(text) {
+  if (text.startsWith('!aprender ')) {
+    const topic = text.slice(10).trim();
+    learnTopic(topic);
+  } else if (text === '!stats') {
+    fetchStats();
+  } else if (text.startsWith('!buscar ')) {
+    const q = text.slice(8).trim();
+    searchKB(q);
+  } else {
+    fetchChatAPI(text);
+  }
+}
+
+async function learnTopic(topic) {
+  const form = new FormData();
+  form.append('topic', topic);
+  try {
+    const res = await fetch('/api/learn', { method: 'POST', body: form });
+    const data = await res.json();
+    const bubble = document.querySelector('.message.bot:last-child .bubble');
+    if (bubble) {
+      bubble.innerHTML = data.success ? '✅ ' + data.message : '❌ ' + (data.error || 'Error');
+      bubble.dataset.streaming = 'false';
+    }
+    updateStats();
+  } catch(e) {
+    addBotMessage('Error al aprender');
+  }
+  isProcessing = false;
+  updateSendBtn();
+}
+
+async function searchKB(query) {
+  const form = new FormData();
+  form.append('query', query);
+  try {
+    const res = await fetch('/api/search', { method: 'POST', body: form });
+    const data = await res.json();
+    let html = '';
+    for (const r of (data.results || [])) {
+      html += `📄 ${escapeHtml(r.content?.slice(0, 200) || '')}<br>`;
+      if (r.metadata?.source) html += `<span style="color:#667;font-size:11px">└ ${escapeHtml(r.metadata.source.slice(0, 60))}</span><br><br>`;
+    }
+    const bubble = document.querySelector('.message.bot:last-child .bubble');
+    if (bubble) {
+      bubble.innerHTML = html || 'Sin resultados';
+      bubble.dataset.streaming = 'false';
+    }
+  } catch(e) {
+    addBotMessage('Error en búsqueda');
+  }
+  isProcessing = false;
+  updateSendBtn();
+}
+
+function sendSuggestion(text) {
+  document.getElementById('chatInput').value = text;
+  sendMessage();
+}
+
+function clearChat() {
+  document.getElementById('messages').innerHTML = `
+    <div class="empty-state" id="emptyState">
+      <h2>✦ DenIA</h2>
+      <p>Asistente de IA Profesional con aprendizaje continuo</p>
+      <div class="suggestions">
+        <button onclick="sendSuggestion('¿Qué es la inteligencia artificial?')">¿Qué es la IA?</button>
+        <button onclick="sendSuggestion('Aprende sobre Python')">Aprende Python</button>
+        <button onclick="sendSuggestion('¿Qué sabes hacer?')">¿Qué sabes hacer?</button>
+        <button onclick="sendSuggestion('Dame estadísticas')">Estadísticas</button>
+      </div>
+    </div>`;
+}
+
+async function showStats() {
+  try {
+    const res = await fetch('/api/stats');
+    const s = await res.json();
+    addBotMessage(
+      `📊 **Estadísticas**\n\n` +
+      `Documentos: ${s.total_docs || 0}\n` +
+      `Caracteres: ${(s.total_chars || 0).toLocaleString()}\n` +
+      `Temas: ${s.topics || 0}\n` +
+      `Fuentes: ${s.sources || 0}`
+    );
+  } catch(e) {
+    addBotMessage('Error al obtener estadísticas');
+  }
+}
+
+async function updateStats() {
+  try {
+    const res = await fetch('/api/stats');
+    const s = await res.json();
+    document.querySelectorAll('.stat-update').forEach(el => {
+      if (el.dataset.stat === 'docs') el.textContent = s.total_docs || 0;
+      if (el.dataset.stat === 'topics') el.textContent = s.topics || 0;
+    });
+  } catch(e) {}
+}
+
+function toggleSidebar(section) {
+  const sidebar = document.getElementById('sidebar');
+  const content = document.getElementById('sidebarContent');
+  sidebarOpen = !sidebarOpen;
+  sidebar.style.display = sidebarOpen ? 'block' : 'none';
+
+  if (section === 'learn') {
+    content.innerHTML = `
+      <h3>📚 Aprender</h3>
+      <input id="learnInput" placeholder="Tema (ej: Física cuántica)" onkeydown="if(event.key==='Enter')doLearn()">
+      <button onclick="doLearn()">Aprender</button>
+      <div id="learnResult" style="margin-top:8px;font-size:12px;color:#667"></div>
+    `;
+  } else if (section === 'tools') {
+    fetch('/api/tool', {method:'POST',body:new FormData()}) // just to get available
+    content.innerHTML = `
+      <h3>🔧 Herramientas</h3>
+      <div style="font-size:12px;color:#667;margin-bottom:12px">
+        • bash: Ejecuta comandos<br>
+        • python: Ejecuta código<br>
+        • wikipedia: Busca en Wikipedia<br>
+        • file_read: Lee archivos<br>
+        • file_list: Lista directorios<br>
+        • calculate: Calcula expresiones<br>
+        • knowledge_search: Busca en memoria<br>
+      </div>
+      <input id="toolInput" placeholder="!bash ls -la">
+      <button onclick="runTool()">Ejecutar</button>
+      <div id="toolResult" style="margin-top:8px;font-size:12px;color:#667;white-space:pre-wrap"></div>
+    `;
+  }
+}
+
+async function doLearn() {
+  const input = document.getElementById('learnInput');
+  const result = document.getElementById('learnResult');
+  if (!input.value.trim()) return;
+  result.textContent = 'Aprendiendo...';
+  const form = new FormData();
+  form.append('topic', input.value.trim());
+  const res = await fetch('/api/learn', { method: 'POST', body: form });
+  const data = await res.json();
+  result.textContent = data.success ? '✅ ' + data.message : '❌ ' + (data.error || 'Error');
+  updateStats();
+}
+
+async function runTool() {
+  const input = document.getElementById('toolInput');
+  const result = document.getElementById('toolResult');
+  const text = input.value.trim();
+  if (!text) return;
+
+  let tool = 'bash';
+  let params = {};
+
+  if (text.startsWith('!bash ')) {
+    tool = 'bash'; params = { command: text.slice(6).trim() };
+  } else if (text.startsWith('!python ')) {
+    tool = 'python'; params = { code: text.slice(8).trim() };
+  } else if (text.startsWith('!calc ')) {
+    tool = 'calculate'; params = { expression: text.slice(6).trim() };
+  } else {
+    result.textContent = 'Usa: !bash <cmd>, !python <code>, !calc <expr>';
+    return;
+  }
+
+  result.textContent = 'Ejecutando...';
+  const form = new FormData();
+  form.append('tool', tool);
+  form.append('params', JSON.stringify(params));
+  const res = await fetch('/api/tool', { method: 'POST', body: form });
+  const data = await res.json();
+  result.textContent = data.success ? data.output : 'Error: ' + data.error;
+}
+
+function updateSendBtn() {
+  document.getElementById('sendBtn').disabled = isProcessing;
+}
+
+function escapeHtml(text) {
+  const d = document.createElement('div');
+  d.textContent = text;
+  return d.innerHTML;
+}
+</script>
+</body>
+</html>

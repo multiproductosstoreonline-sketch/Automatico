@@ -1,0 +1,37 @@
+version: '3.8'
+
+services:
+  denia:
+    build: .
+    container_name: denia-ai
+    ports:
+      - "8890:8890"
+    volumes:
+      - denia_data:/app/data
+      # Opcional: montar API keys para proveedores externos
+      # - ~/.config/denia:/root/.config/denia
+    environment:
+      - TF_CPP_MIN_LOG_LEVEL=3
+      - TOKENIZERS_PARALLELISM=false
+      # Proveedor por defecto (local = sin API key)
+      - DENIA_PROVIDER=local
+      # Para usar Copilot, monta auth.json y cambia a:
+      # - DENIA_PROVIDER=copilot
+      # Para usar Groq (gratis):
+      # - GROQ_API_KEY=tu_key
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8890/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          memory: 4g
+          cpus: '2'
+        reservations:
+          memory: 2g
+
+volumes:
+  denia_data:
