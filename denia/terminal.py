@@ -43,40 +43,35 @@ class DeniaTerminal:
     def header(self):
         print(f"{Colors.CLEAR}", end="")
 
-        cols = self.width
-        title = " DenIA - Asistente de IA Profesional "
-        subtitle = " Aprendizaje continuo  |  Razonamiento  |  Herramientas "
+        cols = min(self.width, 80)
+        title = " ⚡ DenIA — Agente Autónomo "
+        subtitle = " Multi-proveedor  |  21 herramientas  |  Memoria episódica "
 
         print(f"{Colors.CYAN}{Colors.BOLD}")
-        print(f"╔{'═' * (cols - 2)}╗")
+        print(f"┌{'─' * (cols - 2)}┐")
         left = (cols - len(title)) // 2
-        print(f"║{' ' * left}{title}{' ' * (cols - left - len(title) - 2)}║")
+        print(f"│{' ' * left}{title}{' ' * (cols - left - len(title) - 2)}│")
         left2 = (cols - len(subtitle)) // 2
-        print(f"║{' ' * left2}{Colors.DIM}{subtitle}{Colors.BOLD}{' ' * (cols - left2 - len(subtitle) - 2)}║")
-        print(f"╚{'═' * (cols - 2)}╝")
+        print(f"│{' ' * left2}{Colors.DIM}{subtitle}{Colors.BOLD}{' ' * (cols - left2 - len(subtitle) - 2)}│")
+        print(f"└{'─' * (cols - 2)}┘")
         print(f"{Colors.RESET}")
 
     def show_help(self):
-        print(f"\n{Colors.YELLOW}{Colors.BOLD}COMANDOS DISPONIBLES:{Colors.RESET}")
+        print(f"\n{Colors.YELLOW}{Colors.BOLD}COMANDOS:{Colors.RESET}")
         cmds = [
-            ("!ayuda", "Muestra esta ayuda"),
-            ("!herramientas", "Lista herramientas del sistema"),
-            ("!aprender <tema>", "Aprende de Wikipedia"),
-            ("!crawl <url>", "Explora y aprende de una web"),
-            ("!auto", "Modo aprendizaje autónomo"),
-            ("!stats", "Estadísticas de conocimiento"),
-            ("!razonar <tarea>", "Activa agente con razonamiento"),
+            ("!razonar <tarea>", "Agente con herramientas y razonamiento"),
+            ("!modo <modo>", "normal | plan | auto"),
+            ("!provider <nombre>", "Cambia proveedor LLM"),
             ("!bash <comando>", "Ejecuta comando en terminal"),
-            ("!python <código>", "Ejecuta código Python"),
             ("!buscar <query>", "Busca en la memoria"),
-            ("!guardar <texto>", "Guarda conocimiento nuevo"),
-            ("!temas", "Lista los temas aprendidos"),
-            ("!exportar <archivo>", "Exporta conocimiento a JSON"),
-            ("!limpiar", "Limpia la pantalla"),
-            ("salir / quit / q", "Termina la sesión"),
+            ("!aprender <tema>", "Aprende de Wikipedia"),
+            ("!stats", "Estadísticas de conocimiento"),
+            ("!setup", "Asistente de configuración"),
+            ("!help / !ayuda", "Muestra esta ayuda"),
+            ("salir / q / quit", "Termina la sesión"),
         ]
         for cmd, desc in cmds:
-            print(f"  {Colors.GREEN}{cmd:<25}{Colors.RESET} {Colors.DIM}{desc}{Colors.RESET}")
+            print(f"  {Colors.GREEN}{cmd:<27}{Colors.RESET} {Colors.DIM}{desc}{Colors.RESET}")
         print()
 
     def user_prompt(self):

@@ -15,14 +15,19 @@ from denia.tools import ToolRegistry
 from denia.agent import Agent
 from denia.terminal import DeniaTerminal, Colors
 from denia.providers import LLMProvider, list_providers, set_api_key
+from denia.config_loader import load_config, get_project_config, save_config, CONFIG_DIR
 
 os.environ["TOKENIZERS_PARALLELISM"] = "false"
 
 
 class DenIA:
     def __init__(self, provider="groq", model=None, debug=False):
+        self._cfg = load_config()
+        agent_cfg = self._cfg.get("agent", {})
+
         self.debug = debug
-        self.provider_name = provider
+        self.agent_mode = agent_cfg.get("mode", "normal")
+        self.provider_name = provider or self._cfg.get("provider", {}).get("default", "groq")
         self.model_name = model
         self.term = DeniaTerminal()
         self.term.info("Inicializando DenIA...")
@@ -31,22 +36,24 @@ class DenIA:
         self.scraper = WebScraper()
         self.embedder = Embedder()
 
-        self.local_gen = Generator() if provider == "local" else None
+        self.local_gen = Generator() if self.provider_name == "local" else None
 
-        llm = LLMProvider(provider, model, local_generator=self.local_gen)
-        if not llm.available and provider != "local":
-            self.term.warning(f"API key no configurada para {provider}. Usando local.")
+        llm = LLMProvider(self.provider_name, model, local_generator=self.local_gen)
+        if not llm.available and self.provider_name != "local":
+            self.term.warning(f"API key no configurada para {self.provider_name}. Usando local.")
             self.local_gen = Generator()
             llm = LLMProvider("local", local_generator=self.local_gen)
             self.provider_name = "local"
 
         self.tools = ToolRegistry(self.kb)
-        self.agent = Agent(self.kb, provider, model, local_generator=self.local_gen)
+        self.agent = Agent(self.kb, self.provider_name, model, local_generator=self.local_gen)
         gen = self.local_gen or Generator()
         self.auto = AutoLearner(self.kb, self.scraper, gen)
 
         self.running = True
         self.conversation_history = []
+
+        self.project = get_project_config("preoperatorio-nova", self._cfg)
 
     def start_chat(self):
         self.term.header()
@@ -56,9 +63,16 @@ class DenIA:
             f"Conocimiento: {stats['total_docs']} docs, {stats['topics']} temas, {stats['sources']} fuentes"
         )
         self.term.info(f"Proveedor: {self.provider_name} | "
-                       f"Modelo: {self.model_name or 'default'}")
-        if stats["total_docs"] == 0:
-            self.term.info("Usa !aprender <tema> o !auto para aprender")
+                       f"Modelo: {self.model_name or 'default'} | "
+                       f"Modo: {self.agent_mode}")
+
+        if self.project:
+            pname = self.project.get("description", "preoperatorio-nova")
+            self.term.info(f"Proyecto: {pname}")
+            cmds = self.project.get("commands", {})
+            if cmds:
+                print(f"  {Colors.DIM}  Comandos: {', '.join(f'!{k}' for k in cmds)}{Colors.RESET}")
+
         self.term.divider()
 
         while self.running:
@@ -94,13 +108,73 @@ class DenIA:
 
         if cmd_lower in ("!ayuda", "!help", "!comandos"):
             self.term.show_help()
-            print(f"\n{Colors.YELLOW}Comandos adicionales:{Colors.RESET}")
-            print(f"  {Colors.GREEN}!provider <nombre>{Colors.RESET}  Cambia de proveedor (groq, openai, anthropic, local)")
-            print(f"  {Colors.GREEN}!modelo <nombre>{Colors.RESET}    Cambia de modelo")
-            print(f"  {Colors.GREEN}!apikey <prov> <key>{Colors.RESET} Configura API key")
-            print(f"  {Colors.GREEN}!proveedores{Colors.RESET}      Lista proveedores disponibles")
+            print(f"\n{Colors.YELLOW}{Colors.BOLD}COMANDOS ESPECIALES:{Colors.RESET}")
+            print(f"  {Colors.GREEN}!provider <nombre>{Colors.RESET}     Cambia de proveedor")
+            print(f"  {Colors.GREEN}!modelo <nombre>{Colors.RESET}       Cambia de modelo")
+            print(f"  {Colors.GREEN}!apikey <prov> <key>{Colors.RESET}   Configura API key")
+            print(f"  {Colors.GREEN}!proveedores{Colors.RESET}           Lista proveedores")
+            print(f"  {Colors.GREEN}!modo <modo>{Colors.RESET}           normal | plan | auto")
+            if self.project:
+                print(f"\n{Colors.YELLOW}{Colors.BOLD}PROYECTO - PREOPERATORIO NOVA:{Colors.RESET}")
+                for name in self.project.get("commands", {}):
+                    print(f"  {Colors.GREEN}!{name:<20}{Colors.RESET} Ejecuta {name}")
+                for name in self.project.get("scripts", {}):
+                    print(f"  {Colors.GREEN}!{name:<20}{Colors.RESET} Ejecuta script {name}")
+            print(f"\n{Colors.YELLOW}{Colors.BOLD}SETUP:{Colors.RESET}")
+            print(f"  {Colors.GREEN}!setup{Colors.RESET}                Asistente de configuración")
             print()
             return True
+
+        # === COMANDOS DE CONFIGURACIÓN ===
+
+        if cmd_lower in ("!setup", "!config"):
+            self._run_setup()
+            return True
+
+        if cmd_lower.startswith("!modo "):
+            mode = cmd_lower[6:].strip()
+            if mode in ("normal", "plan", "auto", "autonomo", "autónomo"):
+                mode_map = {"autonomo": "auto", "autónomo": "auto"}
+                mode = mode_map.get(mode, mode)
+                self.agent_mode = mode
+                self.agent.agent_mode = mode
+                self.term.success(f"Modo cambiado a: {mode}")
+            else:
+                self.term.error("Modos: normal, plan, auto")
+            return True
+
+        if cmd_lower == "!modo":
+            self.term.info(f"Modo actual: {self.agent_mode}")
+            return True
+
+        # === COMANDOS DEL PROYECTO ===
+        if self.project and (cmd_lower.startswith("!")):
+            cmd_name = cmd_lower[1:]
+            proj_cmds = self.project.get("commands", {})
+            proj_scripts = self.project.get("scripts", {})
+            proj_path = self.project.get("path", "")
+
+            if cmd_name in proj_cmds:
+                script = proj_cmds[cmd_name]
+                full_script = f"cd {proj_path} && {script}" if proj_path else script
+                self.term.thinking(f"ejecutando {cmd_name}")
+                result = self.tools.execute("bash", command=full_script)
+                if result.success:
+                    self.term.tool_result(result.output)
+                else:
+                    self.term.error(result.error)
+                return True
+
+            if cmd_name in proj_scripts:
+                script = proj_scripts[cmd_name]
+                full_script = f"cd {proj_path} && {script}" if proj_path else script
+                self.term.thinking(f"ejecutando {cmd_name}")
+                result = self.tools.execute("bash", command=full_script)
+                if result.success:
+                    self.term.tool_result(result.output)
+                else:
+                    self.term.error(result.error)
+                return True
 
         if cmd_lower == "!proveedores" or cmd_lower == "!providers":
             provs = list_providers()
@@ -265,16 +339,38 @@ class DenIA:
 
         return False
 
+    def _run_setup(self):
+        from denia.setup import main as setup_main
+        old_argv = sys.argv
+        sys.argv = ["denia-setup"]
+        try:
+            setup_main()
+        finally:
+            sys.argv = old_argv
+        self._cfg = load_config()
+        self.project = get_project_config("preoperatorio-nova", self._cfg)
+        mode = self._cfg.get("agent", {}).get("mode", self.agent_mode)
+        self.agent_mode = mode
+        self.agent.agent_mode = mode
+
     def _handle_chat(self, message):
         self.conversation_history.append({"role": "user", "content": message})
         self.term.thinking()
+
+        if self.agent_mode == "plan":
+            msg = f"[MODO PLAN] Analiza y planifica, pero NO ejecutes nada. Describe TU PLAN detallado para: {message}"
+        elif self.agent_mode == "auto":
+            msg = f"[MODO AUTÓNOMO] Ejecuta directamente sin preguntar. No pidas confirmación. Tarea: {message}"
+        else:
+            msg = message
+
         try:
             import io, sys as _sys
             old_out = _sys.stdout
             captured = io.StringIO()
             _sys.stdout = captured
             try:
-                result = self.agent.chat(message)
+                result = self.agent.chat(msg)
             finally:
                 _sys.stdout = old_out
             intermediate = captured.getvalue().strip()
@@ -364,9 +460,16 @@ def main():
     parser.add_argument("--set-key", nargs=2, metavar=("PROVIDER", "KEY"),
                         help="Configura API key para un proveedor")
     parser.add_argument("--providers", action="store_true", help="Lista proveedores")
+    parser.add_argument("--setup", action="store_true", help="Asistente de configuración")
+    parser.add_argument("--modo", type=str, help="Modo del agente: normal, plan, auto")
     parser.add_argument("--debug", action="store_true", help="Modo debug")
 
     args = parser.parse_args()
+
+    if args.setup:
+        from denia.setup import main as setup_main
+        setup_main()
+        return
 
     if args.set_key:
         set_api_key(args.set_key[0], args.set_key[1])
