@@ -19,15 +19,28 @@ def get_groq_key():
 
 
 GITHUB_COPILOT_TOKEN = ""
-copilot_token_path = os.path.expanduser("~/.local/share/opencode/auth.json")
-if os.path.exists(copilot_token_path):
-    try:
-        with open(copilot_token_path) as f:
-            auth_data = json.load(f)
-        gh = auth_data.get("github-copilot", {})
-        GITHUB_COPILOT_TOKEN = gh.get("access", "")
-    except:
-        pass
+COPILOT_AUTH_PATHS = [
+    "~/.local/share/opencode/auth.json",
+    "~/.config/opencode/auth.json",
+    "~/.opencode/auth.json",
+    "~/Library/Application Support/opencode/auth.json",
+    "~/.vscode/auth.json",
+    "~/.config/github-copilot/auth.json",
+    "~/AppData/Local/opencode/auth.json",
+]
+for _cp in COPILOT_AUTH_PATHS:
+    _p = os.path.expanduser(_cp)
+    if os.path.exists(_p):
+        try:
+            with open(_p) as f:
+                auth_data = json.load(f)
+            gh = auth_data.get("github-copilot", {})
+            token = gh.get("access", "")
+            if token:
+                GITHUB_COPILOT_TOKEN = token
+                break
+        except:
+            pass
 
 
 PROVIDERS = {
@@ -101,6 +114,23 @@ PROVIDERS = {
         },
         "default_model": "claude-sonnet-4-20250514",
     },
+    "ollama": {
+        "name": "Ollama (local, recomendado)",
+        "base_url": "http://localhost:11434/v1",
+        "api_key": "ollama",
+        "models": {
+            "llama3.2:latest": "Llama 3.2 (3B, rápido)",
+            "llama3.1:latest": "Llama 3.1 (8B, recomendado)",
+            "llama3:latest": "Llama 3 (8B)",
+            "qwen2.5:latest": "Qwen 2.5 (7B)",
+            "qwen2.5-coder:latest": "Qwen 2.5 Coder (7B)",
+            "mistral:latest": "Mistral (7B)",
+            "phi4:latest": "Phi-4 (14B)",
+            "deepseek-r1:latest": "DeepSeek R1 (7B)",
+            "gemma2:latest": "Gemma 2 (9B)",
+        },
+        "default_model": "llama3.2:latest",
+    },
     "local": {
         "name": "Local (transformers)",
         "base_url": "",
@@ -146,6 +176,9 @@ class LLMProvider:
     def chat(self, messages, tools=None, max_tokens=500, temperature=0.7):
         if self.provider_name == "local":
             return self._chat_local(messages, max_tokens)
+
+        if self.provider_name == "ollama":
+            return self._chat_ollama(messages, tools, max_tokens, temperature)
 
         if self.provider_name == "anthropic":
             return self._chat_anthropic(messages, tools, max_tokens, temperature)

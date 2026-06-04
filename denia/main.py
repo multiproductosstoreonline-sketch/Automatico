@@ -39,8 +39,16 @@ class DenIA:
         self.local_gen = Generator() if self.provider_name == "local" else None
 
         llm = LLMProvider(self.provider_name, model, local_generator=self.local_gen)
-        if not llm.available and self.provider_name != "local":
-            self.term.warning(f"API key no configurada para {self.provider_name}. Usando local.")
+        if not llm.available:
+            if self.provider_name == "copilot":
+                self.term.warning("GitHub Copilot: No se encontró token de autenticación.")
+                self.term.info("Buscando en: ~/.local/share/opencode/auth.json")
+                self.term.info("Si tienes Copilot, asegúrate de que el archivo exista con el token.")
+                self.term.info("O usa otro proveedor: groq (gratis), ollama (local), openai, anthropic")
+            elif self.provider_name != "local":
+                self.term.warning(f"API key no configurada para {self.provider_name}.")
+            self.term.info("Cambiando a modo local (Qwen2.5-0.5B) — inteligencia básica.")
+            self.term.info("Para mejor calidad, configura GROQ_API_KEY o instala Ollama.")
             self.local_gen = Generator()
             llm = LLMProvider("local", local_generator=self.local_gen)
             self.provider_name = "local"
