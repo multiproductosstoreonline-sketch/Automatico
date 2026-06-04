@@ -42,13 +42,24 @@ class DenIA:
         if not llm.available:
             if self.provider_name == "copilot":
                 self.term.warning("GitHub Copilot: No se encontró token de autenticación.")
-                self.term.info("Buscando en: ~/.local/share/opencode/auth.json")
-                self.term.info("Si tienes Copilot, asegúrate de que el archivo exista con el token.")
-                self.term.info("O usa otro proveedor: groq (gratis), ollama (local), openai, anthropic")
+                ans = input(f"\n  {Colors.ARROW} ¿Quieres iniciar sesión en GitHub ahora? (s/N): ").strip().lower()
+                if ans in ("s", "si", "sí", "y", "yes"):
+                    self.term.info("Abriendo asistente de login...")
+                    from scripts.copilot_login import try_device_login
+                    if try_device_login():
+                        from denia.providers import PROVIDERS
+                        PROVIDERS["copilot"]["api_key"] = os.environ.get("COPILOT_TOKEN", "")
+                        llm = LLMProvider("copilot", model, local_generator=self.local_gen)
+                        self.provider_name = "copilot"
+                        self.term.success("¡Conectado a GitHub Copilot!")
+                        return
+                else:
+                    self.term.info("Puedes configurarlo después con: python3 scripts/copilot_login.py")
+                    self.term.info("O usa otro proveedor: groq (gratis), ollama (local)")
             elif self.provider_name != "local":
                 self.term.warning(f"API key no configurada para {self.provider_name}.")
             self.term.info("Cambiando a modo local (Qwen2.5-0.5B) — inteligencia básica.")
-            self.term.info("Para mejor calidad, configura GROQ_API_KEY o instala Ollama.")
+            self.term.info("Para mejor calidad, conecta Copilot u Ollama.")
             self.local_gen = Generator()
             llm = LLMProvider("local", local_generator=self.local_gen)
             self.provider_name = "local"
