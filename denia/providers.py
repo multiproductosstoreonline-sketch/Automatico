@@ -18,29 +18,33 @@ def get_groq_key():
     return ""
 
 
-GITHUB_COPILOT_TOKEN = ""
-COPILOT_AUTH_PATHS = [
-    "~/.local/share/opencode/auth.json",
-    "~/.config/opencode/auth.json",
-    "~/.opencode/auth.json",
-    "~/Library/Application Support/opencode/auth.json",
-    "~/.vscode/auth.json",
-    "~/.config/github-copilot/auth.json",
-    "~/AppData/Local/opencode/auth.json",
-]
-for _cp in COPILOT_AUTH_PATHS:
-    _p = os.path.expanduser(_cp)
-    if os.path.exists(_p):
-        try:
-            with open(_p) as f:
-                auth_data = json.load(f)
-            gh = auth_data.get("github-copilot", {})
-            token = gh.get("access", "")
-            if token:
-                GITHUB_COPILOT_TOKEN = token
-                break
-        except:
-            pass
+GITHUB_COPILOT_TOKEN = os.environ.get("COPILOT_TOKEN", "")
+if not GITHUB_COPILOT_TOKEN:
+    COPILOT_AUTH_PATHS = [
+        "~/.local/share/opencode/auth.json",
+        "~/.config/opencode/auth.json",
+        "~/.opencode/auth.json",
+        "~/Library/Application Support/opencode/auth.json",
+        "~/.vscode/auth.json",
+        "~/.config/github-copilot/auth.json",
+        "~/AppData/Local/opencode/auth.json",
+        "~/.config/github-copilot/hosts.json",
+    ]
+    for _cp in COPILOT_AUTH_PATHS:
+        _p = os.path.expanduser(_cp)
+        if os.path.exists(_p):
+            try:
+                with open(_p) as f:
+                    auth_data = json.load(f)
+                gh = auth_data.get("github-copilot", {})
+                token = gh.get("access", "")
+                if not token and "token" in auth_data:
+                    token = auth_data["token"]
+                if token:
+                    GITHUB_COPILOT_TOKEN = token
+                    break
+            except:
+                pass
 
 
 PROVIDERS = {
